@@ -10,8 +10,8 @@
   ],
   "documentation": "https://github.com/UrbanskiDawid/home-assistant-tauron-elicznik",
   "iot_class": "cloud_polling",
-  "loggers": ["custom_components.tauron_energy"],
   "issue_tracker": "https://github.com/UrbanskiDawid/home-assistant-tauron-elicznik/issues",
+  "loggers": ["custom_components.tauron_energy"],
   "requirements": [],
   "version": "0.1.0"
 }
