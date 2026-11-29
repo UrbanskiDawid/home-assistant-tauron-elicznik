@@ -21,5 +21,15 @@
     "abort": {
       "already_configured": "To konto i punkt poboru są już skonfigurowane."
     }
+  },
+  "issues": {
+    "sync_failing": {
+      "title": "Dane Tauron dla {name} są nieaktualne",
+      "description": "Pobieranie danych z Tauron eLicznik wciąż kończy się błędem, więc statystyki nie są aktualne. Ostatnia udana synchronizacja: {last_success}. Ostatni błąd: {error}. Integracja ponawia próby ze wzrastającymi odstępami; szczegóły w logu Home Assistanta."
+    },
+    "auth_failed": {
+      "title": "Logowanie do Tauron nie powiodło się dla {name}",
+      "description": "Tauron odrzucił dane logowania ({error}). Synchronizacja jest zatrzymana. Usuń i dodaj integrację ponownie z poprawnym loginem i hasłem."
+    }
   }
 }

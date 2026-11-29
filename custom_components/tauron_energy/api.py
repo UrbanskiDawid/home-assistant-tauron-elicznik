@@ -23,6 +23,14 @@ class TauronError(Exception):
     """Communication with Tauron failed."""
 
 
+class TauronRateLimitError(TauronError):
+    """Tauron is throttling us; wait before trying again."""
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class TauronAuthError(TauronError):
     """Tauron rejected the credentials."""
 
@@ -40,6 +48,7 @@ class TauronClient:
     async def login(self) -> None:
         """Log in through Tauron's Keycloak form and select the meter."""
         async with self._session.get(LOGIN_URL, params={"service": SERVICE_URL}) as resp:
+            _check_status(resp)
             page = await resp.text()
         match = _LOGIN_FORM_RE.search(page)
         if match is None:
@@ -49,9 +58,10 @@ class TauronClient:
             html.unescape(match.group(1)),
             data={"username": self._username, "password": self._password, "credentialId": ""},
         ) as resp:
+            _check_status(resp)
             page = await resp.text()
         if _RATE_LIMITED in page:
-            raise TauronError("Too many login attempts, Tauron temporarily blocked logins")
+            raise TauronRateLimitError("Too many login attempts, Tauron temporarily blocked logins")
         if 'id="kc-form-login"' in page:
             raise TauronAuthError("Invalid Tauron username or password")
 
@@ -59,7 +69,7 @@ class TauronClient:
             async with self._session.post(
                 SELECT_METER_URL, data={"site[client]": self._meter_id}
             ) as resp:
-                resp.raise_for_status()
+                _check_status(resp)
         _LOGGER.debug("Logged in to eLicznik")
 
     async def get_hourly(self, start: date, end: date) -> list[tuple[datetime, float]]:
@@ -82,7 +92,20 @@ class TauronClient:
             "form[fileType]": "CSV",
         }
         async with self._session.get(DATA_URL, params=params) as resp:
+            _check_status(resp)
             return (await resp.read()).decode("utf-8", errors="replace")
+
+
+def _check_status(resp) -> None:
+    """Map throttling and server errors to our own exceptions."""
+    if resp.status in (429, 503):
+        try:
+            retry_after = float(resp.headers.get("Retry-After", ""))
+        except ValueError:
+            retry_after = None
+        raise TauronRateLimitError(f"Tauron throttled the request (HTTP {resp.status})", retry_after)
+    if resp.status >= 400:
+        raise TauronError(f"Tauron returned HTTP {resp.status}")
 
 
 def _is_csv(text: str) -> bool:

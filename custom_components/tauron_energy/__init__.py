@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime, time, timedelta
 
@@ -18,17 +17,17 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
-from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util, slugify
 
 from .api import TauronAuthError, TauronClient, TauronError
+from .sync import TauronSync, get_gate
 from .const import (
     BACKFILL_DAYS,
     CONF_METER_ID,
     DOMAIN,
     REFRESH_DAYS,
+    REQUEST_TIMEOUT,
     TIME_ZONE,
-    UPDATE_INTERVAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,7 +41,9 @@ def statistic_id(entry: ConfigEntry) -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Own session: Tauron's login cookies must not leak into HA's shared session.
-    session = aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar())
+    session = aiohttp.ClientSession(
+        cookie_jar=aiohttp.CookieJar(), timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+    )
     entry.async_on_unload(session.close)
     client = TauronClient(
         session,
@@ -51,7 +52,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.data.get(CONF_METER_ID),
     )
     try:
-        await client.login()
+        async with get_gate(hass):
+            await client.login()
     except TauronAuthError as err:
         await session.close()
         raise ConfigEntryError(str(err)) from err
@@ -59,19 +61,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await session.close()
         raise ConfigEntryNotReady(str(err)) from err
 
-    lock = asyncio.Lock()
+    async def _job() -> None:
+        await _import_statistics(hass, client, statistic_id(entry), entry.title)
 
-    async def _update(_now: datetime | None = None) -> None:
-        if lock.locked():
-            return
-        async with lock:
-            try:
-                await _import_statistics(hass, client, statistic_id(entry), entry.title)
-            except (TauronError, aiohttp.ClientError) as err:
-                _LOGGER.warning("Tauron import failed, will retry: %s", err)
-
-    entry.async_on_unload(async_track_time_interval(hass, _update, UPDATE_INTERVAL))
-    entry.async_create_background_task(hass, _update(), f"{DOMAIN}_initial_import")
+    TauronSync(hass, entry, _job).start()
     return True
 
 
@@ -138,4 +131,4 @@ async def _import_statistics(
         "has_sum": True,
     }
     async_add_external_statistics(hass, metadata, rows)
-    _LOGGER.debug("Imported %d hours into %s, last hour %s", len(rows), stat_id, rows[-1]["start"])
+    _LOGGER.info("Imported %d hours into %s, latest hour %s", len(rows), stat_id, rows[-1]["start"])

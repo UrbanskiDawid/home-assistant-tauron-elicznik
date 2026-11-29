@@ -1,10 +1,13 @@
 """Config flow + setup, with Tauron mocked."""
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -30,6 +33,8 @@ async def test_flow_and_setup(recorder_mock, enable_custom_integrations, hass):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER)
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["title"] == "jan@example.com"
+        await hass.async_block_till_done()
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
         await hass.async_block_till_done()
         await async_wait_recording_done(hass)
         await hass.async_block_till_done()

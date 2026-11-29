@@ -21,5 +21,15 @@
     "abort": {
       "already_configured": "This account and metering point are already configured."
     }
+  },
+  "issues": {
+    "sync_failing": {
+      "title": "Tauron data for {name} is outdated",
+      "description": "Importing data from Tauron eLicznik keeps failing, so statistics are not up to date. Last successful sync: {last_success}. Last error: {error}. The integration keeps retrying with increasing delays; see the Home Assistant log for details."
+    },
+    "auth_failed": {
+      "title": "Tauron login failed for {name}",
+      "description": "Tauron rejected the credentials ({error}). Syncing is stopped. Remove and re-add the integration with the correct username and password."
+    }
   }
 }

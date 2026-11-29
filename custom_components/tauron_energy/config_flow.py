@@ -46,8 +46,8 @@ class TauronEnergyConfigFlow(ConfigFlow, domain=DOMAIN):
                     ).login()
             except TauronAuthError:
                 errors["base"] = "invalid_auth"
-            except Exception:  # noqa: BLE001
-                _LOGGER.exception("Tauron login failed")
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("Tauron login failed: %s", err)
                 errors["base"] = "cannot_connect"
 
             if not errors:
